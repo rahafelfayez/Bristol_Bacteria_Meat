@@ -1,4 +1,3 @@
-Project Overview 
 This project investigates bacterial sequences obtained from eight suspected food outlets in Bristol. The bacterial diversity within the samples was analyzed. Bacterial sequences were identified, and their evolutionary relationships were investigated. 
 The project involved sequence processing, genetic distance calculations, k-means clustering, ORF extraction, protein identification, and phylogenetic tree construction. 
 
