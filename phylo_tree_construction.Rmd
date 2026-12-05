@@ -1,0 +1,82 @@
+# Load necessary libraries
+
+library(ape)
+library(phangorn)
+
+# Upload alignment file after MAFFT sequence alignment 
+
+alignment_file <- file.choose()
+
+alignment <- read.phyDat(
+  alignment_file,
+  format = "fasta",
+  type = "AA"
+)
+
+# Calculate evolutionary distances between sequences
+
+distance <- dist.ml(alignment)
+
+# Construct an initial neighbour-joining tree
+
+tree <- NJ(distance)
+
+# Prepare the phylogenetic model
+
+fit <- pml(tree, alignment)
+
+# Optimise the phylogenetic tree and substitution model
+fit <- optim.pml(
+  fit,
+  model = "WAG",
+  optInv = TRUE,
+  optGamma = TRUE,
+  rearrangement = "NNI"
+)
+
+# Root the optimised tree using the outgroup
+
+tree_rooted <- root(
+  fit$tree,
+  outgroup = grep("WP_012869936", fit$tree$tip.label, value = TRUE),
+  resolve.root = TRUE
+)
+
+# Assess branch support using 500 bootstrap replicates
+set.seed(123)
+
+bs <- bootstrap.pml(
+  fit,
+  bs = 500,
+  optNni = TRUE,
+  control = pml.control(trace = 0)
+)
+
+# Assign tip colours according to bacterial phylum
+tip_colours <- ifelse(
+  grepl("Lactiplantibacillus|Staphylococcus|Mammaliicoccus", tree_rooted$tip.label), "purple",
+  ifelse(grepl("Bifidobacterium|Galliscardovia|Brachybacterium|Micrococcus|Citricoccus|Auritidibacter", tree_rooted$tip.label), "blue",
+  ifelse(grepl("Thermanaerovibrio", tree_rooted$tip.label), "orange",
+         "grey40")))
+
+# Plot the rooted phylogenetic tree with bootstrap support
+tree_boot <- plotBS(
+  tree_rooted,
+  bs,
+  type = "phylogram",
+  p = 0.5,
+  cex = 0.55,
+  label.offset = 0.03,
+  align.tip.label = TRUE,
+  tip.color = tip_colours
+)
+
+# Add a legend for bacterial phyla
+legend(
+  "bottomleft",
+  legend = c("Bacillota", "Actinomycetota", "Synergistota"),
+  col = c("purple", "blue", "orange"),
+  pch = 15,
+  bty = "n",
+  cex = 0.8
+)
