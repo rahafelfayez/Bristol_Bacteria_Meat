@@ -1,0 +1,175 @@
+# Set directory and load necessary libraries 
+
+knitr::opts_chunk$set(echo = TRUE)
+
+knitr::opts_knit$set(
+  root.dir = "data/MysteryMeat/Bacteria_Meat_Seq"
+)
+
+library(ape) # DNA distances and PCoA
+library(DECIPHER) # Multiple Sequence Alignment
+library(Biostrings) # Reading and writing FASTA files
+library(ggplot2) # Visualizing data
+library(cluster) # Silhouette analysis
+
+# Read and align DNA sequences 
+
+raw_dna <- readDNAStringSet("all_sequences.fasta")
+length(raw_dna)
+
+alignedDNA <- AlignSeqs(raw_dna)
+alignedDNA
+
+# Calculate pairwise distances of 100 DNA sequences 
+
+aligned_dis <- as.DNAbin(as.matrix(alignedDNA))
+
+raw_distances <- dist.dna(
+  aligned_dis,
+  model = "raw"
+)
+dim(as.matrix(raw_distances))
+
+# Visualize pairwise distances of first 5 sequences 
+
+as.matrix(raw_distances)[1:5, 1:5]
+
+# Apply Jukes-Cantor69 model to correct pairwise distances  
+
+jc69_matrix <- dist.dna(aligned_dis, model = "JC69", pairwise.deletion = TRUE, as.matrix = TRUE)
+dim(jc69_matrix)
+
+# Perform PCoA of JC-69 corrected pairwise distances 
+
+pcoa_results <- ape::pcoa(jc69_matrix)
+head(pcoa_results$vectors)
+
+# Visualize PCoA results, colors sequences by food outlet 
+
+# extract data points 
+
+points <- as.data.frame(pcoa_results$vectors)
+points$Outlet <- sub("_seq.*", "", rownames(points))
+
+# Calculate percentages from positive eigenvalues
+
+eig <- pcoa_results$values$Eigenvalues
+variance <- 100 * eig / sum(eig[eig > 0])
+
+
+ggplot(data = points, aes(x = Axis.1, y = Axis.2, color = Outlet)) +
+  geom_point(size = 3) +
+  labs( 
+    title = "PCoA Analysis of Bacterial DNA samples from Food Outlets", 
+    x = paste0("PCoA1 (", round(variance[1], 1), "%)"),
+    y = paste0("PCoA2 (", round(variance[2], 1), "%)"),
+    color = "Food Outlet",
+    ) +
+  theme_minimal()
+
+# Perform k-means clustering using first ten PCoA vectors of 2-10 groups 
+
+pcoa_coords <- as.data.frame(pcoa_results$vectors[, 1:10])
+
+# Test different numbers of clusters
+
+k_values <- 2:10
+mean_silhouette <- numeric(length(k_values))
+
+# Compare clustering solutions using silhouette analysis
+
+pcoa_dist <- dist(pcoa_coords)
+
+set.seed(123)
+
+for (i in seq_along(k_values)) {
+
+  km_test <- kmeans(
+    pcoa_coords,
+    centers = k_values[i],
+    nstart = 25
+  )
+
+  sil <- silhouette(km_test$cluster, pcoa_dist)
+
+  mean_silhouette[i] <- mean(sil[, "sil_width"])
+}
+
+# Perform final k-means clustering using 5 clusters
+
+set.seed(123)
+
+km5 <- kmeans(
+  pcoa_coords,
+  centers = 5,
+  nstart = 25
+)
+
+points$Cluster <- factor(km5$cluster)
+
+table(km5$cluster)
+
+# Plot the results
+
+plot(
+  k_values,
+  mean_silhouette,
+  type = "b",
+  pch = 19,
+  xlab = "Number of clusters (k)",
+  ylab = "Mean silhouette width",
+  main = "Choosing the Number of Clusters"
+)
+
+# Visualize the established k-means clustering model 
+
+ggplot(points, aes(x = Axis.1, y = Axis.2, color = Cluster)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(
+    title = "K-means Silhouette Analysis",
+    x = paste0("PCoA1 (", round(variance[1], 1), "%)"),
+    y = paste0("PCoA2 (", round(variance[2], 1), "%)"),
+    color = "Sequence Group"
+  ) +
+  theme_minimal()
+
+table(points$Outlet, points$Cluster)
+
+# Determine the medoid of each cluster to act as representative sequence
+
+representatives <- data.frame()
+representative_dna <- DNAStringSet()
+
+for (k in 1:5) {
+
+  members <- names(km5$cluster[km5$cluster == k])
+
+  within_distances <- jc69_matrix[members, members]
+
+  average_distances <- rowMeans(within_distances)
+
+  representative <- names(which.min(average_distances))
+
+  representatives <- rbind(
+    representatives,
+    data.frame(
+      Cluster = k,
+      Representative = representative
+    )
+  )
+
+  representative_dna <- append(
+    representative_dna,
+    raw_dna[representative]
+  )
+}
+
+print(representatives)
+
+# Extract representative DNA as FASTA file
+
+writeXStringSet(
+  representative_dna,
+  "representative_sequences_rawDNA.fasta"
+)
+
