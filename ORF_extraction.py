@@ -5,8 +5,7 @@ from Bio import SeqIO
 # Load the DNA sequences from the FASTA file
 
 sequences = list(SeqIO.parse(
-    r"C:\Users\rahaf\OneDrive\Desktop\MysteryMeat\representative_sequences_rawDNA.fasta",
-    "fasta"
+    r"representative_sequences_rawDNA.fasta"
 ))
 
 # Print number of sequences and their lengths
@@ -91,7 +90,6 @@ for record in sequences:
 
 # Validate complete coding sequences using bacterial genetic code table 11
 
-from Bio.Data import CodonTable
 
 for record in sequences:
     dna = record.seq
